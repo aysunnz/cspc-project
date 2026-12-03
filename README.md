@@ -66,18 +66,11 @@ KAGRA collaborations.
 Requirements: [Miniconda](https://docs.conda.io/en/latest/miniconda.html) (or Anaconda) and Git.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/aysunnz/cspc-project.git
 cd cspc-project
-
-# 2. Create and activate the environment (all versions are pinned)
 conda env create -f environment.yml
-conda activate [environment name from environment.yml]
-
-# 3. Run the whole pipeline: raw data -> every figure and table in the paper
+conda activate [environment name]
 snakemake --cores 1
-
-# 4. Run the tests
 pytest
 ```
 
