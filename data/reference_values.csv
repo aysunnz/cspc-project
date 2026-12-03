@@ -1,0 +1,4 @@
+event,catalog,chirp_mass_source,chirp_mass_err_plus,chirp_mass_err_minus,redshift,chirp_mass_detector
+GW150914,GWTC-2.1-confident,27.9,1.7,1.5,0.10,30.69
+GW170817,1.186,0.001,0.001,0.01,1.198
+GW190521,63.3,19.6,14.6,0.56,98.75
