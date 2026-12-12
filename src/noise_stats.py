@@ -39,9 +39,9 @@ def compare_noise(a, b):
 
 
 if __name__ == "__main__":
-    h1_raw, l1_raw, h1_clean, l1_clean, event = sys.argv[1:6]
+    h1_raw, l1_raw, h1_clean, l1_clean, event, fig_dir, table_dir = sys.argv[1:8]
     t_event = EVENT_TIMES[event]
-    figures, tables = Path("results/figures"), Path("results/tables")
+    figures, tables = Path(fig_dir), Path(table_dir)
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
 
