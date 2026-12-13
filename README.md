@@ -79,7 +79,7 @@ pytest
 All outputs are written to `results/`. Run `pytest` after `snakemake`, because one
 test checks the downloaded raw files. To see which steps would run without running
 them, use `snakemake --cores 1 -n`; to regenerate everything from scratch, use
-`snakemake --cores 1 --forceall`.
+`snakemake --cores 1 --forcerun events`.
 
 ## Pipeline
 
