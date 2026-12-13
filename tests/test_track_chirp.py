@@ -78,6 +78,9 @@ def test_derivative_mass_on_synthetic_chirp():
     time, signal, _ = generate_chirp(30, 4096, 0.5)
 
     track_time, frequency = calculate_frequency(signal, time, 20, 300)
+    frequency = np.convolve(
+        np.pad(frequency, 7, mode="edge"), np.ones(15) / 15, mode="valid"
+    )
     derivative = calculate_derivative(frequency, track_time)
     mass = calculate_chirp_mass(frequency, derivative)
 

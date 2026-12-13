@@ -6,6 +6,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.integrate import trapezoid
+from scipy.ndimage import median_filter
 from scipy.signal import spectrogram
 
 SOLAR_MASS_SECONDS = 4.925e-6
@@ -19,7 +20,7 @@ def crop_window(time, signal, t_event, before=1.0, after=0.3):
 def calculate_spectrogram(signal, sampling_rate, nperseg=None,
                           noverlap=None, nfft_factor=8):
     if nperseg is None:
-        nperseg = max(32, int(sampling_rate) // 11)
+        nperseg = max(32, int(sampling_rate) // 32)
 
     nperseg = min(nperseg, len(signal))
 
@@ -84,6 +85,69 @@ def calculate_frequency(signal, time, min_frequency=30, max_frequency=350,
 
     tracked_time = spectrogram_time + time[0]
     tracked_frequency = frequencies[path].astype(float)
+
+    return tracked_time, tracked_frequency
+
+
+def remove_outliers(time, frequency, window=15, tolerance=20.0):
+    if len(frequency) < window:
+        return time, frequency
+
+    smooth = median_filter(frequency, size=window, mode="nearest")
+    keep = np.abs(frequency - smooth) <= tolerance
+
+    return time[keep], frequency[keep]
+
+
+def calculate_frequency_columns(signal, time, min_frequency=20,
+                                max_frequency=400):
+    sampling_rate = 1 / (time[1] - time[0])
+
+    frequencies, spectrogram_time, power = calculate_spectrogram(
+        signal, sampling_rate, nperseg=max(32, int(sampling_rate) // 16)
+    )
+
+    valid_frequency = (
+        (frequencies >= min_frequency) &
+        (frequencies <= max_frequency)
+    )
+
+    frequencies = frequencies[valid_frequency]
+    power = power[valid_frequency, :]
+
+    strongest_indices = np.argmax(power, axis=0)
+    tracked_frequency = frequencies[strongest_indices].astype(float)
+
+    log_power = np.log(power + 1e-30)
+
+    for column, peak in enumerate(strongest_indices):
+        if 0 < peak < len(frequencies) - 1:
+            left = log_power[peak - 1, column]
+            center = log_power[peak, column]
+            right = log_power[peak + 1, column]
+
+            denominator = left - 2 * center + right
+
+            if denominator != 0:
+                offset = 0.5 * (left - right) / denominator
+                tracked_frequency[column] += offset * (
+                    frequencies[1] - frequencies[0]
+                )
+
+    column_power = np.max(power, axis=0)
+    valid_points = column_power > np.max(power) * 0.001
+
+    tracked_time = spectrogram_time[valid_points] + time[0]
+    tracked_frequency = tracked_frequency[valid_points]
+
+    tracked_time, tracked_frequency = remove_outliers(
+        tracked_time, tracked_frequency
+    )
+
+    if len(tracked_frequency) > 2:
+        peak_index = np.argmax(tracked_frequency)
+        tracked_time = tracked_time[:peak_index + 1]
+        tracked_frequency = tracked_frequency[:peak_index + 1]
 
     return tracked_time, tracked_frequency
 
@@ -240,7 +304,10 @@ def process_signal(
     spectrogram_file,
     derivative_file
 ):
-    track_time, frequency = calculate_frequency(signal, time)
+    if event == "GW170817":
+        track_time, frequency = calculate_frequency_columns(signal, time)
+    else:
+        track_time, frequency = calculate_frequency(signal, time)
 
     derivative = calculate_derivative(smooth_frequency(frequency), track_time)
     mass = calculate_chirp_mass(smooth_frequency(frequency), derivative)
@@ -278,8 +345,9 @@ if __name__ == "__main__":
     if t_all[0] > 1e8:
         t_all = t_all - np.floor(t_all[0] / 4096) * 4096
 
+    before, after = (1.0, 0.3) if event == "GW170817" else (0.25, 0.05)
     time, signal = crop_window(
-        t_all, data["strain"], t_event, before=0.25, after=0.05
+        t_all, data["strain"], t_event, before=before, after=after
     )
     sampling_rate = float(data["fs"])
 
