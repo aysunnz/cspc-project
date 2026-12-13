@@ -31,31 +31,33 @@ We test three claims:
 
 | Member | Role | Main files |
 |---|---|---|
-| [Zabil Salayev] | Data loading, environment, Snakemake pipeline | `src/load_data.py`, `src/plot_raw.py`, `environment.yml`, `Snakefile` |
-| [Habib Salmanli] | Spectral analysis and signal cleaning | `src/clean_signal.py` |
-| [Nazim Garibov] | Chirp tracking, derivative and integral | `src/synthetic.py`, `src/track_chirp.py` |
-| [Yusif Osmanli] | Fitting (gradient descent, `minimize`), bootstrap uncertainty | `src/fit_chirp.py` |
-| [Alirza Abiyev] | Noise statistics and H1–L1 time delay | `src/noise_stats.py` |
-| [Aysu Nazarli] | Paper, reference values, README, final checks | `data/reference_values.csv`, `README.md` |
+| Zabil Salayev | Data download and loading, first environment file, raw data plots | `src/download_data.py`, `src/load_data.py`, `src/plot_raw.py`, `tests/test_load_data.py` |
+| Habib Salmanli | Spectral analysis and signal cleaning | `src/clean_signal.py`, `tests/test_clean_signal.py` |
+| Nazim Garibov | Chirp tracking, derivative and integral | `src/synthetic.py`, `src/track_chirp.py`, `tests/test_track_chirp.py`, `tests/test_synthetic.py` |
+| Yusif Osmanli | Fitting (gradient descent, `minimize`), bootstrap uncertainty | `src/fit_chirp.py`, `tests/test_fit_chirp.py` |
+| Alirza Abiyev | Noise statistics and H1–L1 time delay | `src/noise_stats.py`, `tests/test_noise_stats.py` |
+| Aysu Nazarli | Paper, reference values, README, final environment, pytest config and Snakefile, final checks | `data/reference_values.csv`, `README.md`, `environment.yml`, `pytest.ini`, `Snakefile` |
 
-Each member wrote and tested their own code. The same table appears in the
-"Author Contributions" section of the paper.
+The same table appears in the "Author Contributions" section of the paper.
 
 ## Dataset
 
 - **Strain data:** *GWOSC Interstellar Data* (Kaggle) –
   https://www.kaggle.com/datasets/vijayveersingh/gwosc-interstellar-data
-  Short segments of LIGO/Virgo strain data around gravitational-wave events from the
-  O1, O2 and O3 observing runs.
-- **Events used:** [GW150914, GW170817, GW190521] – detectors: [H1, L1]; sampling rate: [4096 / 16384] Hz.
+  LIGO/Virgo strain data around gravitational-wave events from the O1, O2 and O3
+  observing runs, originally released by GWOSC.
+- **Events used:** GW150914, GW170817, GW190521 – detectors H1 and L1; 4096-second
+  HDF5 files sampled at 16384 Hz.
 - **Reference values:** official chirp masses and redshifts from the
   [GWOSC event catalog](https://gwosc.org), stored in `data/reference_values.csv`
-  (catalog version: [e.g. GWTC-1]).
+  (GWTC-2.1 for GW150914 and GW190521, GWTC-1 for GW170817).
 - **Data usage notes:** https://gwosc.org/yellow_box/ – used to justify our frequency
   band and filtering choices.
 
-The raw files we use are stored in `data/raw/`, so no download or Kaggle account is
-needed to reproduce the results.
+The raw files are not stored in the repository because of their size (`*.hdf5` is in
+`.gitignore`). The first step of the pipeline (`src/download_data.py`) downloads the same
+files directly from the GWOSC archive into `data/raw/`, so no Kaggle account is needed.
+The download is large and can take some time.
 
 **Acknowledgement:** This research has made use of data obtained from the
 Gravitational Wave Open Science Center (gwosc.org), a service of the LIGO, Virgo and
@@ -69,13 +71,15 @@ Requirements: [Miniconda](https://docs.conda.io/en/latest/miniconda.html) (or An
 git clone https://github.com/aysunnz/cspc-project.git
 cd cspc-project
 conda env create -f environment.yml
-conda activate [environment name]
+conda activate final
 snakemake --cores 1
 pytest
 ```
 
-All outputs are written to `results/`. To see which steps would run without running
-them, use `snakemake --cores 1 -n`.
+All outputs are written to `results/`. Run `pytest` after `snakemake`, because one
+test checks the downloaded raw files. To see which steps would run without running
+them, use `snakemake --cores 1 -n`; to regenerate everything from scratch, use
+`snakemake --cores 1 --forceall`.
 
 ## Pipeline
 
@@ -83,11 +87,12 @@ The `Snakefile` runs these steps in order:
 
 | Step | Script | Input | Output |
 |---|---|---|---|
-| 1. Load and plot raw data | `src/load_data.py`, `src/plot_raw.py` | `data/raw/` | `results/figures/raw_{event}.png` |
-| 2. Clean the signal (ASD, whitening, bandpass, notch) | `src/clean_signal.py` | raw strain | `results/clean/{event}_{det}.npz`, `results/figures/asd_{event}.png`, `results/figures/clean_{event}.png` |
-| 3. Track the chirp, derivative and integral | `src/track_chirp.py` | cleaned strain | `results/chirp/{event}_track.csv`, `results/tables/derivative_mass.csv`, `results/figures/spectrogram_{event}.png` |
-| 4. Fit, bootstrap and comparison | `src/fit_chirp.py` | chirp track, `data/reference_values.csv` | `results/tables/mass_comparison.csv`, `results/figures/fit_{event}.png`, `results/figures/gd_convergence.png`, `results/figures/bootstrap_{event}.png` |
-| 5. Noise statistics and H1–L1 delay | `src/noise_stats.py` | raw and cleaned strain | `results/tables/noise_tests.csv`, `results/figures/noise_distribution.png`, `results/figures/lag_{event}.png` |
+| 1. Download raw data | `src/download_data.py` | GWOSC archive | `data/raw/*.hdf5` |
+| 2. List the files | `src/load_data.py` | `data/raw/` | `data/events.csv` |
+| 3. Clean the signal (ASD, whitening, bandpass, notch) | `src/clean_signal.py` | raw strain | `results/clean/{event}_{det}.npz`, `results/figures/asd_{event}.png`, `results/figures/clean_{event}.png` |
+| 4. Track the chirp, derivative and integral | `src/track_chirp.py` | cleaned strain | `results/chirp/{event}_track.csv`, `results/tables/derivative_mass.csv`, `results/figures/spectrogram_{event}.png` |
+| 5. Fit, bootstrap and comparison | `src/fit_chirp.py` | chirp track, `data/reference_values.csv` | `results/tables/mass_comparison.csv`, `results/figures/fit_{event}.png`, `results/figures/gd_convergence.png`, `results/figures/bootstrap_{event}.png` |
+| 6. Noise statistics and H1–L1 delay | `src/noise_stats.py` | raw and cleaned strain | `results/tables/noise_tests.csv`, `results/figures/noise_distribution.png`, `results/figures/lag_{event}.png` |
 
 ## Methods (course tools used)
 
@@ -108,9 +113,18 @@ Random processes use a fixed seed, so every run gives the same results.
 
 ## Main results
 
-[To be filled in after the analysis: our chirp mass ± uncertainty for each event,
-the official value, the difference in σ, and the measured H1–L1 delay.
-See `results/tables/mass_comparison.csv`.]
+Detector-frame chirp mass (solar masses), from `results/tables/mass_comparison.csv`:
+
+| Event | This work | Official (GWOSC) | Difference |
+|---|---|---|---|
+| GW150914 | 31.55 ± 0.18 | 30.69 | 0.5σ |
+| GW170817 | 1.1880 ± 0.0004 | 1.198 | 9σ (0.8%) |
+| GW190521 | 76.5 ± 2.1 | 98.75 | 0.8σ |
+
+After cleaning, the L1 noise is consistent with a normal distribution (Shapiro–Wilk
+p = 0.63) and the H1 noise is much closer to normal (p = 0.001). The GW150914 signal
+reaches the two detectors 7.2 ms apart, less than the ~10 ms light travel time
+between them.
 
 ## Repository structure
 
@@ -120,8 +134,9 @@ cspc-project/
 ├── LICENSE
 ├── environment.yml        pinned dependencies
 ├── Snakefile              full pipeline
+├── pytest.ini             pytest configuration
 ├── data/
-│   ├── raw/               raw strain files
+│   ├── raw/               raw strain files (downloaded by the pipeline)
 │   └── reference_values.csv
 ├── src/                   source code
 ├── tests/                 pytest tests
@@ -134,9 +149,13 @@ cspc-project/
 
 ## AI usage
 
-[List every AI tool the team used and exactly what for, e.g. "Claude was used to
-explain the project requirements, to plan the division of work and to draft the
-structure of this README." This must match the AI Usage Disclosure in the paper.]
+- **Claude (Anthropic):** used to explain the project requirements and the physics,
+  to plan the division of work, to review the code, to draft this README, the first
+  version of the `Snakefile`, and drafts of several paper sections and figure captions,
+  which the team then checked and edited.
+- [Other team members: tool – what it was used for.]
+
+The full statement is in the "AI Usage Disclosure" section of the paper.
 
 ## License
 
