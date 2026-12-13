@@ -225,3 +225,4 @@ __marimo__/
 .vscode/
 results/clean/
 *.npz
+*.npz

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 GPS_TO_EVENT = {
-    1126256640: "GW150914",
+    1126259447: "GW150914",
     1187008512: "GW170817",
     1242439680: "GW190521",
 }

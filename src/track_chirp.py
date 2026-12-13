@@ -19,7 +19,7 @@ def crop_window(time, signal, t_event, before=1.0, after=0.3):
 def calculate_spectrogram(signal, sampling_rate, nperseg=None,
                           noverlap=None, nfft_factor=8):
     if nperseg is None:
-        nperseg = max(32, int(sampling_rate) // 16)
+        nperseg = max(32, int(sampling_rate) // 11)
 
     nperseg = min(nperseg, len(signal))
 
@@ -39,7 +39,32 @@ def calculate_spectrogram(signal, sampling_rate, nperseg=None,
     return frequencies, times, power
 
 
-def calculate_frequency(signal, time, min_frequency=20, max_frequency=400):
+def find_ridge(power, max_jump):
+    log_power = np.log(power + 1e-300)
+    rows, columns = log_power.shape
+
+    score = np.full((rows, columns), -np.inf)
+    previous = np.zeros((rows, columns), dtype=int)
+    score[:, 0] = log_power[:, 0]
+
+    for column in range(1, columns):
+        for row in range(rows):
+            low = max(0, row - max_jump)
+            best = low + np.argmax(score[low:row + 1, column - 1])
+            score[row, column] = log_power[row, column] + score[best, column - 1]
+            previous[row, column] = best
+
+    path = np.zeros(columns, dtype=int)
+    path[-1] = np.argmax(score[:, -1])
+
+    for column in range(columns - 1, 0, -1):
+        path[column - 1] = previous[path[column], column]
+
+    return path
+
+
+def calculate_frequency(signal, time, min_frequency=30, max_frequency=350,
+                        max_jump_hz=25):
     sampling_rate = 1 / (time[1] - time[0])
 
     frequencies, spectrogram_time, power = calculate_spectrogram(
@@ -54,38 +79,28 @@ def calculate_frequency(signal, time, min_frequency=20, max_frequency=400):
     frequencies = frequencies[valid_frequency]
     power = power[valid_frequency, :]
 
-    strongest_indices = np.argmax(power, axis=0)
-    tracked_frequency = frequencies[strongest_indices].astype(float)
+    max_jump = max(1, int(np.ceil(max_jump_hz / (frequencies[1] - frequencies[0]))))
+    path = find_ridge(power, max_jump)
 
-    log_power = np.log(power + 1e-30)
-
-    for column, peak in enumerate(strongest_indices):
-        if 0 < peak < len(frequencies) - 1:
-            left = log_power[peak - 1, column]
-            center = log_power[peak, column]
-            right = log_power[peak + 1, column]
-
-            denominator = left - 2 * center + right
-
-            if denominator != 0:
-                offset = 0.5 * (left - right) / denominator
-                tracked_frequency[column] += offset * (
-                    frequencies[1] - frequencies[0]
-                )
-
-    maximum_power = np.max(power)
-    column_power = np.max(power, axis=0)
-    valid_points = column_power > maximum_power * 0.001
-
-    tracked_time = spectrogram_time[valid_points] + time[0]
-    tracked_frequency = tracked_frequency[valid_points]
-
-    if len(tracked_frequency) > 2:
-        peak_index = np.argmax(tracked_frequency)
-        tracked_time = tracked_time[:peak_index + 1]
-        tracked_frequency = tracked_frequency[:peak_index + 1]
+    tracked_time = spectrogram_time + time[0]
+    tracked_frequency = frequencies[path].astype(float)
 
     return tracked_time, tracked_frequency
+
+
+def smooth_frequency(frequency, window=15):
+    window = min(window, len(frequency))
+
+    if window % 2 == 0:
+        window -= 1
+
+    if window < 3:
+        return frequency.astype(float)
+
+    padded = np.pad(frequency, window // 2, mode="edge")
+    kernel = np.ones(window) / window
+
+    return np.convolve(padded, kernel, mode="valid")
 
 
 def calculate_derivative(frequency, time):
@@ -227,8 +242,8 @@ def process_signal(
 ):
     track_time, frequency = calculate_frequency(signal, time)
 
-    derivative = calculate_derivative(frequency, track_time)
-    mass = calculate_chirp_mass(frequency, derivative)
+    derivative = calculate_derivative(smooth_frequency(frequency), track_time)
+    mass = calculate_chirp_mass(smooth_frequency(frequency), derivative)
     cycles = calculate_cycles(frequency, track_time)
 
     save_track(track_time, frequency, track_file)
@@ -259,7 +274,13 @@ if __name__ == "__main__":
 
     data = np.load(input_file)
 
-    time, signal = crop_window(data["t"], data["strain"], t_event)
+    t_all = data["t"]
+    if t_all[0] > 1e8:
+        t_all = t_all - np.floor(t_all[0] / 4096) * 4096
+
+    time, signal = crop_window(
+        t_all, data["strain"], t_event, before=0.25, after=0.05
+    )
     sampling_rate = float(data["fs"])
 
     process_signal(
