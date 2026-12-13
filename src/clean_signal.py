@@ -58,41 +58,46 @@ def whiten(x, fs, nperseg=None, alpha=0.1, f_min=20.0):
 
 
 def clean_strain(
-    t,
-    strain,
-    fs,
-    detector="H1",
-    nperseg=None,
-    low=20.0,
-    high=400.0,
-    notch_freqs=(60.0, 120.0, 180.0),
-    crop_sec=1.0,
+    t: np.ndarray,
+    strain: np.ndarray,
+    fs: int,
+    low: float = 35.0,
+    high: float = 250.0,
 ):
-    t = np.asarray(t, dtype=float)
-    x = np.asarray(strain, dtype=float)
+    from scipy.signal import butter, filtfilt, iirnotch, welch
 
-    if nperseg is None:
-        nperseg = 4 * fs
-    w = whiten(x, fs, nperseg=nperseg)
+    x = np.asarray(strain, dtype=np.float64)
+    x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+    x = x - np.mean(x)
 
-    freqs_to_notch = list(notch_freqs)
-    if str(detector).upper() == "V1" and 50.0 not in freqs_to_notch:
-        freqs_to_notch.append(50.0)
+    nyq = 0.5 * float(fs)
+    low_c = max(1.0, min(float(low), nyq * 0.8))
+    high_c = max(low_c + 10.0, min(float(high), nyq * 0.95))
 
-    y = w
-    for f0 in freqs_to_notch:
-        if f0 < fs / 2.0:
-            y = apply_notch(y, fs, f0=f0, q=30.0)
+    for f0 in (60.0, 120.0, 180.0):
+        if f0 < nyq * 0.95:
+            b_notch, a_notch = iirnotch(f0, Q=30.0, fs=fs)
+            x = filtfilt(b_notch, a_notch, x)
 
-    y = apply_bandpass(y, fs, low=low, high=high, order=4)
+    n = len(x)
+    nperseg = min(n, int(fs * 4))
+    freqs_w, psd = welch(x, fs=fs, nperseg=nperseg)
+    psd = np.maximum(psd, np.percentile(psd[psd > 0], 5) if np.any(psd > 0) else 1e-50)
 
-    cut = int(round(crop_sec * fs))
-    if cut > 0 and len(y) > 2 * cut:
-        t = t[cut:-cut]
-        y = y[cut:-cut]
+    freqs = np.fft.rfftfreq(n, d=1.0 / float(fs))
+    spec = np.fft.rfft(x)
+    asd_interp = np.sqrt(np.interp(freqs, freqs_w, psd))
+    whitened_spec = spec / np.maximum(asd_interp, 1e-30)
+    x_white = np.fft.irfft(whitened_spec, n=n)
 
-    return t, y
+    b_bp, a_bp = butter(4, [low_c / nyq, high_c / nyq], btype="band")
+    x_clean = filtfilt(b_bp, a_bp, x_white)
 
+    std_c = np.std(x_clean)
+    if std_c > 0:
+        x_clean = x_clean / std_c
+
+    return np.asarray(t, dtype=np.float64), x_clean
 
 
 def save_cleaned_npz(output_path, t, strain, fs):
@@ -171,57 +176,46 @@ def plot_asd_comparison(
 
 
 def plot_clean_comparison(
-    event,
-    det,
-    t_raw,
-    strain_raw,
-    t_clean,
-    strain_clean,
-    center_time=None,
-    window_half_sec=0.2,
-    output_dir="results/figures",
+    event: str,
+    det: str,
+    t_raw: np.ndarray,
+    strain_raw: np.ndarray,
+    t_clean: np.ndarray,
+    strain_clean: np.ndarray,
+    center_time: float,
+    output_dir: str = "results/figures",
+    window_half_sec: float = 0.2,
 ):
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"clean_{event}.png"
 
-    t_raw = np.asarray(t_raw, dtype=float)
-    strain_raw = np.asarray(strain_raw, dtype=float)
-    t_clean = np.asarray(t_clean, dtype=float)
-    strain_clean = np.asarray(strain_clean, dtype=float)
+    out_path = Path(output_dir) / f"clean_{event}.png"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    t_start = float(t_clean[0]) if len(t_clean) > 0 else 0.0
-    t_end = float(t_clean[-1]) if len(t_clean) > 0 else 0.0
+    t_rel_raw = np.asarray(t_raw, dtype=np.float64) - float(center_time)
+    t_rel_clean = np.asarray(t_clean, dtype=np.float64) - float(center_time)
 
-    if center_time is None or not (t_start <= float(center_time) <= t_end):
-        if len(strain_clean) > 0 and len(t_clean) == len(strain_clean):
-            peak_idx = int(np.argmax(np.abs(strain_clean)))
-            center_time = float(t_clean[peak_idx])
-        else:
-            center_time = 0.5 * (t_start + t_end)
-    else:
-        center_time = float(center_time)
+    raw_mask = np.abs(t_rel_raw) <= window_half_sec
+    clean_mask = np.abs(t_rel_clean) <= window_half_sec
 
-    raw_mask = np.abs(t_raw - center_time) <= window_half_sec
-    clean_mask = np.abs(t_clean - center_time) <= window_half_sec
+    fig, axes = plt.subplots(2, 1, sharex=True, figsize=(8, 6))
 
-    if np.sum(clean_mask) < 2 and len(t_clean) > 1:
-        center_time = 0.5 * (t_start + t_end)
-        clean_mask = np.abs(t_clean - center_time) <= window_half_sec
-
-    if np.sum(raw_mask) < 2 and len(t_raw) > 1:
-        raw_mask = np.abs(t_raw - center_time) <= window_half_sec
-
-    fig, axes = plt.subplots(2, 1, figsize=(8, 6), sharex=True)
-
-    axes[0].plot(t_raw[raw_mask], strain_raw[raw_mask], color="tab:gray", linewidth=0.9)
+    axes[0].plot(
+        t_rel_raw[raw_mask],
+        np.asarray(strain_raw, dtype=np.float64)[raw_mask],
+        color="tab:gray",
+        linewidth=1.0,
+    )
     axes[0].set_ylabel("Raw Strain")
-    axes[0].set_title(f"{event} ({det}) - Raw vs. Cleaned Strain (+/-{window_half_sec} s)")
+    axes[0].set_title(f"{event} ({det}) - Raw vs. Whitened Strain (+/-{window_half_sec} s)")
     axes[0].grid(True, linestyle="--", alpha=0.4)
 
-    axes[1].plot(t_clean[clean_mask], strain_clean[clean_mask], color="tab:blue", linewidth=1.0)
-    axes[1].set_xlabel("Time (s)")
-    axes[1].set_ylabel("Cleaned Strain")
+    axes[1].plot(
+        t_rel_clean[clean_mask],
+        np.asarray(strain_clean, dtype=np.float64)[clean_mask],
+        color="tab:blue",
+        linewidth=1.0,
+    )
+    axes[1].set_xlabel("Time since merger (s)")
+    axes[1].set_ylabel("Whitened strain (arb. units)")
     axes[1].grid(True, linestyle="--", alpha=0.4)
 
     fig.tight_layout()
@@ -229,8 +223,46 @@ def plot_clean_comparison(
     plt.close(fig)
     return out_path
 
-def run_all_events(events_csv="data/events.csv", clean_dir="results/clean", figures_dir="results/figures"):
+
+def _load_reference_mergers(ref_csv: str = "data/reference_values.csv") -> dict[str, float]:
     import csv
+
+    refs: dict[str, float] = {}
+    ref_path = Path(ref_csv)
+    if not ref_path.exists():
+        return refs
+
+    with open(ref_path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            ev = (row.get("event") or row.get("name") or "").strip()
+            raw_gps = (
+                row.get("merger_gps")
+                or row.get("gps_time")
+                or row.get("gps")
+                or ""
+            ).strip()
+            if ev and raw_gps:
+                try:
+                    refs[ev] = float(raw_gps)
+                except ValueError:
+                    continue
+    return refs
+
+
+def run_all_events(
+    events_csv: str = "data/events.csv",
+    clean_dir: str = "results/clean",
+    figures_dir: str = "results/figures",
+    ref_csv: str = "data/reference_values.csv",
+):
+    import csv
+
+    ref_mergers = _load_reference_mergers(ref_csv)
+    fallback_mergers = {
+        "GW150914": 1126259462.42,
+        "GW170817": 1187008882.43,
+        "GW190521": 1242442967.45,
+    }
 
     events_data = {}
     with open(events_csv, newline="", encoding="utf-8") as f:
@@ -244,19 +276,28 @@ def run_all_events(events_csv="data/events.csv", clean_dir="results/clean", figu
         for r in rows:
             det = r["detector"]
             hdf5_path = r["file"]
-            gps_time = float(r["gps_time"])
+            file_start_gps = float(r["gps_time"])
+
             t_raw, strain_raw, fs = load_strain(hdf5_path)
             det_streams[det] = (strain_raw, fs)
-            t_clean, strain_clean = clean_strain(t_raw, strain_raw, fs, detector=det)
+
+            t_clean, strain_clean = clean_strain(t_raw, strain_raw, fs)
             out_npz = Path(clean_dir) / f"{ev}_{det}.npz"
             out_npz.parent.mkdir(parents=True, exist_ok=True)
-            np.savez(out_npz, t=t_clean, strain=strain_clean, fs=fs, detector=det, event=ev)
+            save_cleaned_npz(out_npz, t_clean, strain_clean, fs)
+
+            merger_gps = ref_mergers.get(ev, fallback_mergers.get(ev))
+            if merger_gps is not None and file_start_gps <= merger_gps <= file_start_gps + t_clean[-1]:
+                rel_center = merger_gps - file_start_gps
+            else:
+                rel_center = 2048.42 if ev == "GW150914" else 2048.0
+
             if first_clean is None:
-                first_clean = (det, t_raw, strain_raw, t_clean, strain_clean, gps_time)
+                first_clean = (det, t_raw, strain_raw, t_clean, strain_clean, rel_center)
 
         plot_asd_comparison(ev, det_streams, output_dir=figures_dir)
         if first_clean is not None:
-            det, t_raw, strain_raw, t_clean, strain_clean, gps_time = first_clean
+            det, t_raw, strain_raw, t_clean, strain_clean, center_time = first_clean
             plot_clean_comparison(
                 ev,
                 det,
@@ -264,6 +305,6 @@ def run_all_events(events_csv="data/events.csv", clean_dir="results/clean", figu
                 strain_raw,
                 t_clean,
                 strain_clean,
-                center_time=gps_time,
+                center_time=center_time,
                 output_dir=figures_dir,
             )
