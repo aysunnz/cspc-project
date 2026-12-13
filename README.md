@@ -121,10 +121,9 @@ Detector-frame chirp mass (solar masses), from `results/tables/mass_comparison.c
 | GW170817 | 1.1880 ± 0.0004 | 1.198 | 9σ (0.8%) |
 | GW190521 | 76.5 ± 2.1 | 98.75 | 0.8σ |
 
-After cleaning, the L1 noise is consistent with a normal distribution (Shapiro–Wilk
-p = 0.63) and the H1 noise is much closer to normal (p = 0.001). The GW150914 signal
-reaches the two detectors 7.2 ms apart, less than the ~10 ms light travel time
-between them.
+After cleaning, the noise of both detectors is consistent with a normal distribution
+(Shapiro–Wilk p = 0.23 for H1 and p = 0.60 for L1). The GW150914 signal reaches the
+two detectors 7.3 ms apart, less than the ~10 ms light travel time between them.
 
 ## Repository structure
 
@@ -149,13 +148,18 @@ cspc-project/
 
 ## AI usage
 
-- **Claude (Anthropic):** used to explain the project requirements and the physics,
-  to plan the division of work, to review the code, to draft this README, the first
-  version of the `Snakefile`, and drafts of several paper sections and figure captions,
-  which the team then checked and edited.
-- [Other team members: tool – what it was used for.]
-
-The full statement is in the "AI Usage Disclosure" section of the paper.
+- **Claude (Anthropic), Aysu Nazarli:** to understand the project and the physics, to
+  review the team's code, to help prepare the `Snakefile`, `pytest.ini` and this README,
+  and to draft the text of the paper, which the team then checked and edited.
+- **Gemini 4 Hydrogen (Google), Yusif Osmanli:** to fix grammar mistakes, to understand
+  error messages, and to check the code for small bugs.
+- **Claude Sonnet 5.5 (Anthropic), Alirza Abiyev:** to check the code and fix some mistakes.
+- **ChatGPT (OpenAI) and Claude Sonnet 5.5 (Anthropic), Nazim Garibov:** ChatGPT to
+  understand the algorithms and to fix grammar in the README; Claude to help write the
+  more complex parts of the code.
+- **Claude (Anthropic) and Gemini (Google), Habib Salmanli:** Claude to understand
+  concepts (Fourier transform, ASD, whitening, filters), read error messages and check
+  wording and tests; Gemini to plan the steps and check code and plots.
 
 ## License
 
