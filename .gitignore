@@ -226,3 +226,4 @@ __marimo__/
 results/clean/
 *.npz
 *.npz
+.snakemake/

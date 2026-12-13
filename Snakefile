@@ -1,85 +1,114 @@
-EVENTS = {"GW150914": 2822.4, "GW170817": 370.4, "GW190521": 3287.4}
+EVENTS = ["GW150914", "GW170817", "GW190521"]
+DETECTORS = ["H1", "L1"]
 
-RAW = [
+H1_FILES = {
+    "GW150914": "data/raw/H-H1_LOSC_16_V1-1126256640-4096.hdf5",
+    "GW170817": "data/raw/H-H1_GWOSC_O2_16KHZ_R1-1187008512-4096.hdf5",
+    "GW190521": "data/raw/H-H1_GWOSC_O3a_16KHZ_R1-1242439680-4096.hdf5",
+}
+
+RAW_FILES = [
     "data/raw/H-H1_LOSC_16_V1-1126256640-4096.hdf5",
     "data/raw/L-L1_LOSC_16_V1-1126256640-4096.hdf5",
     "data/raw/H-H1_GWOSC_O2_16KHZ_R1-1187008512-4096.hdf5",
     "data/raw/L-L1_GWOSC_O2_16KHZ_R1-1187008512-4096.hdf5",
+    "data/raw/V-V1_GWOSC_O2_16KHZ_R1-1187008512-4096.hdf5",
     "data/raw/H-H1_GWOSC_O3a_16KHZ_R1-1242439680-4096.hdf5",
     "data/raw/L-L1_GWOSC_O3a_16KHZ_R1-1242439680-4096.hdf5",
+    "data/raw/V-V1_GWOSC_O3a_16KHZ_R1-1242439680-4096.hdf5",
 ]
 
 
 rule all:
     input:
-        "results/tables/mass_comparison.csv",
-        "results/tables/noise_tests.csv",
-        expand("results/figures/spectrogram_{event}.png", event=EVENTS),
+        "data/events.csv",
+        expand("results/figures/raw_{event}.png", event=EVENTS),
         expand("results/figures/asd_{event}.png", event=EVENTS),
+        expand("results/figures/clean_{event}.png", event=EVENTS),
+        expand("results/figures/spectrogram_{event}.png", event=EVENTS),
+        expand("results/figures/derivative_{event}.png", event=EVENTS),
+        "results/tables/derivative_mass.csv",
+        expand("results/figures/fit_{event}.png", event=EVENTS),
+        "results/figures/gd_convergence.png",
+        expand("results/figures/bootstrap_{event}.png", event=EVENTS),
+        "results/tables/mass_comparison.csv",
+        "results/figures/noise_distribution.png",
+        expand("results/figures/lag_{event}.png", event=EVENTS),
+        "results/tables/noise_tests.csv",
 
 
-rule download:
+rule download_data:
     output:
-        RAW
+        RAW_FILES,
     shell:
         "python src/download_data.py data/raw"
 
 
-rule events:
+rule build_events_csv:
     input:
-        RAW
+        RAW_FILES,
     output:
-        "data/events.csv"
+        "data/events.csv",
     shell:
         "python src/load_data.py {output} {input}"
 
 
-rule clean:
+rule plot_raw:
     input:
-        "data/events.csv"
+        lambda wildcards: H1_FILES[wildcards.event],
     output:
-        expand("results/clean/{event}_{det}.npz", event=EVENTS, det=["H1", "L1"]),
-        expand("results/figures/asd_{event}.png", event=EVENTS),
-        expand("results/figures/clean_{event}.png", event=EVENTS),
+        "results/figures/raw_{event}.png",
     shell:
-        "python -c \"from src.clean_signal import run_all_events; run_all_events()\""
+        "python src/plot_raw.py {input} {output}"
 
 
-rule track:
+rule clean_signal:
     input:
-        "results/clean/{event}_H1.npz"
+        events="data/events.csv",
+        raw=RAW_FILES,
     output:
-        track="results/chirp/{event}_track.csv",
-        spec="results/figures/spectrogram_{event}.png",
-        deriv="results/figures/derivative_{event}.png",
-    params:
-        t_event=lambda w: EVENTS[w.event]
+        npz=expand("results/clean/{event}_{det}.npz", event=EVENTS, det=DETECTORS),
+        asd=expand("results/figures/asd_{event}.png", event=EVENTS),
+        clean=expand("results/figures/clean_{event}.png", event=EVENTS),
     shell:
-        "python src/track_chirp.py {input} {wildcards.event} {output.track} "
-        "results/tables/derivative_mass.csv {output.spec} {output.deriv} {params.t_event}"
+        "python src/clean_signal.py {input.events} results/clean results/figures"
 
 
-rule fit:
+rule track_chirp:
+    input:
+        events="data/events.csv",
+        clean=expand("results/clean/{event}_{det}.npz", event=EVENTS, det=DETECTORS),
+    output:
+        tracks=expand("results/chirp/{event}_track.csv", event=EVENTS),
+        table="results/tables/derivative_mass.csv",
+        spec=expand("results/figures/spectrogram_{event}.png", event=EVENTS),
+        deriv=expand("results/figures/derivative_{event}.png", event=EVENTS),
+    shell:
+        "python src/track_chirp.py {input.events} results/clean results/chirp {output.table} results/figures"
+
+
+rule fit_chirp:
     input:
         tracks=expand("results/chirp/{event}_track.csv", event=EVENTS),
+        deriv="results/tables/derivative_mass.csv",
         ref="data/reference_values.csv",
     output:
-        "results/tables/mass_comparison.csv"
+        table="results/tables/mass_comparison.csv",
+        fit=expand("results/figures/fit_{event}.png", event=EVENTS),
+        gd="results/figures/gd_convergence.png",
+        boot=expand("results/figures/bootstrap_{event}.png", event=EVENTS),
     shell:
-        "python src/fit_chirp.py {output} results/figures {input.ref} "
-        "results/tables/derivative_mass.csv {input.tracks}"
+        "python src/fit_chirp.py results/chirp {input.deriv} {input.ref} {output.table} results/figures"
 
 
-rule noise:
+rule noise_stats:
     input:
-        h1_raw=RAW[0],
-        l1_raw=RAW[1],
-        h1="results/clean/GW150914_H1.npz",
-        l1="results/clean/GW150914_L1.npz",
+        events="data/events.csv",
+        raw=RAW_FILES,
+        clean=expand("results/clean/{event}_{det}.npz", event=EVENTS, det=DETECTORS),
     output:
-        "results/tables/noise_tests.csv",
-        "results/figures/noise_distribution.png",
-        "results/figures/lag_GW150914.png",
+        table="results/tables/noise_tests.csv",
+        dist="results/figures/noise_distribution.png",
+        lag=expand("results/figures/lag_{event}.png", event=EVENTS),
     shell:
-        "python -m src.noise_stats {input.h1_raw} {input.l1_raw} {input.h1} {input.l1} "
-        "GW150914 results/figures results/tables"
+        "python src/noise_stats.py {input.events} results/clean {output.table} results/figures"
