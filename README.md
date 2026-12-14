@@ -117,9 +117,12 @@ Detector-frame chirp mass (solar masses), from `results/tables/mass_comparison.c
 
 | Event | This work | Official (GWOSC) | Difference |
 |---|---|---|---|
-| GW150914 | 31.55 ± 0.18 | 30.69 | 0.5σ |
-| GW170817 | 1.1880 ± 0.0004 | 1.198 | 9σ (0.8%) |
-| GW190521 | 76.5 ± 2.1 | 98.75 | 0.8σ |
+| GW150914 | 7.4 ± 1.0 | 30.69 | fails |
+| GW170817 | 1.191 ± 0.019 | 1.198 | 0.4σ |
+| GW190521 | 0.77 ± 0.05 | 98.75 | fails |
+
+The method works for the long chirp of GW170817. For GW150914 the chirp tracker
+follows a remaining 60 Hz power-line signal, and GW190521 is too short to track.
 
 After cleaning, the noise of both detectors is consistent with a normal distribution
 (Shapiro–Wilk p = 0.23 for H1 and p = 0.60 for L1). The GW150914 signal reaches the
@@ -149,8 +152,7 @@ cspc-project/
 ## AI usage
 
 - **Claude (Anthropic), Aysu Nazarli:** to understand the project and the physics, to
-  review the team's code, to help prepare the `Snakefile`, `pytest.ini` and this README,
-  and to draft the text of the paper, which the team then checked and edited.
+  review the team's code, to draft the text of the paper, which the team then checked and edited.
 - **Gemini 4 Hydrogen (Google), Yusif Osmanli:** to fix grammar mistakes, to understand
   error messages, and to check the code for small bugs.
 - **Claude Sonnet 5.5 (Anthropic), Alirza Abiyev:** to check the code and fix some mistakes.
