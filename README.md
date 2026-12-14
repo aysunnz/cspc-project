@@ -31,13 +31,12 @@ We test three claims:
 
 | Member | Role | Main files |
 |---|---|---|
-| Zabil Salayev | Data download and loading, first environment file, raw data plots | `src/download_data.py`, `src/load_data.py`, `src/plot_raw.py`, `tests/test_load_data.py` |
+| Zabil Salayev | Data download and loading, first environment file, raw data plots, final Snakefile, running the full pipeline | `src/download_data.py`, `src/load_data.py`, `src/plot_raw.py`, `tests/test_load_data.py`, `Snakefile` |
 | Habib Salmanli | Spectral analysis and signal cleaning | `src/clean_signal.py`, `tests/test_clean_signal.py` |
 | Nazim Garibov | Chirp tracking, derivative and integral | `src/synthetic.py`, `src/track_chirp.py`, `tests/test_track_chirp.py`, `tests/test_synthetic.py` |
 | Yusif Osmanli | Fitting (gradient descent, `minimize`), bootstrap uncertainty | `src/fit_chirp.py`, `tests/test_fit_chirp.py` |
 | Alirza Abiyev | Noise statistics and H1–L1 time delay | `src/noise_stats.py`, `tests/test_noise_stats.py` |
-| Aysu Nazarli | Paper, reference values, README, final environment, pytest config and Snakefile, final checks | `data/reference_values.csv`, `README.md`, `environment.yml`, `pytest.ini`, `Snakefile` |
-
+| Aysu Nazarli | Team coordination, GitHub repository, reference values, environment, pytest config and first version of the Snakefile, fix of the data download links, consistency checks, paper and README, AI usage statements, final submission | `data/reference_values.csv`, `README.md`, `environment.yml`, `pytest.ini` |
 The same table appears in the "Author Contributions" section of the paper.
 
 ## Dataset
