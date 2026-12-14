@@ -161,6 +161,7 @@ cspc-project/
 - **Claude (Anthropic) and Gemini (Google), Habib Salmanli:** Claude to understand
   concepts (Fourier transform, ASD, whitening, filters), read error messages and check
   wording and tests; Gemini to plan the steps and check code and plots.
+- **Gemini 4 Hydrogen (Google), Zabil Salayev:** to review the output and to debug the code.
 
 ## License
 
